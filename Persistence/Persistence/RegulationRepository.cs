@@ -13,22 +13,18 @@ public class RegulationRepository() : ChildDomainRepository<Regulation>(Tables.R
     RegulationColumn.TenantId), IRegulationRepository
 {
     /// <inheritdoc />
-    /// Cross-tenant regulation access: also return regulations with SharedRegulation=true
-    /// so tenants that consume regulations via RegulationShare can resolve them by name
-    /// (e.g. pecmd Report command, regulation-by-name lookup in ReportCommand).
+    /// Cross-tenant regulation access: also return the shared regulations the tenant consumes
+    /// through a RegulationShare, so a consumer can resolve them by name
+    /// (e.g. Payroll Console Report command, regulation-by-name lookup in ReportCommand).
+    /// A shared regulation without a share for the tenant stays invisible: an exchange import into
+    /// another tenant would otherwise find it and write into the provider tenant.
     ///
-    /// Correct parenthesization: WHERE [OData filters] AND (TenantId=@parentId OR SharedRegulation=1)
-    /// Mirrors the fix applied to CaseRepository and CaseFieldRepository.
+    /// Correct parenthesization: WHERE [OData filters] AND (TenantId=@parentId OR [shared with share])
     public override async Task<IEnumerable<Regulation>> QueryAsync(IDbContext context, int parentId, Query query = null)
     {
         // Build base query with OData filters but WITHOUT the parent TenantId filter
         var dbQuery = DbQueryFactory.NewQuery<Regulation>(context, TableName, query);
-
-        // Add parenthesized OR so the name filter (when present) applies to both sides:
-        // WHERE Name='US.Payroll' AND (TenantId=@parentId OR SharedRegulation=1)
-        dbQuery.Where(q => q
-            .Where(ParentFieldName, parentId)
-            .OrWhere(RegulationColumn.SharedRegulation, true));
+        dbQuery.WhereRegulationVisibleTo(parentId);
 
         var compileQuery = CompileQuery(dbQuery, context);
         var items = (await QueryAsync<Regulation>(context, compileQuery)).ToList();

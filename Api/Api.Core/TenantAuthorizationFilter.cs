@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using PayrollEngine.Domain.Application.Service;
 
 namespace PayrollEngine.Api.Core;
 
@@ -10,10 +11,14 @@ namespace PayrollEngine.Api.Core;
 /// Action filter that performs tenant authorization.
 /// Extracts the tenant id from the route, validates the Auth-Tenant header,
 /// and applies the tenant culture to the current async context.
+/// A changing action below a regulation route is permitted only for a regulation of the route tenant:
+/// a consumer of a shared regulation may read it, but never change the objects of the provider tenant.
 /// <para>Skipped when the action is decorated with <see cref="SkipTenantAuthAttribute"/>.</para>
 /// </summary>
-public class TenantAuthorizationFilter(IControllerRuntime runtime) : IAsyncActionFilter
+public class TenantAuthorizationFilter(IControllerRuntime runtime, IRegulationService regulationService) : IAsyncActionFilter
 {
+    private const string RegulationIdRouteKey = "regulationId";
+
     /// <inheritdoc />
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -43,6 +48,18 @@ public class TenantAuthorizationFilter(IControllerRuntime runtime) : IAsyncActio
             return;
         }
 
+        // changes below a regulation of another tenant
+        if (!ActionSemantic.IsRead(context) &&
+            TryGetRouteId(context, RegulationIdRouteKey, out var regulationId))
+        {
+            var regulationTenantId = await regulationService.GetParentIdAsync(runtime.DbContext, regulationId);
+            if (regulationTenantId.HasValue && regulationTenantId.Value != tenantId)
+            {
+                context.Result = new NotFoundObjectResult($"Unknown regulation with id {regulationId} in tenant {tenantId}");
+                return;
+            }
+        }
+
         // apply tenant culture to the current async context
         if (!string.IsNullOrWhiteSpace(tenant.Culture) &&
             !string.Equals(CultureInfo.CurrentCulture.Name, tenant.Culture))
@@ -51,6 +68,13 @@ public class TenantAuthorizationFilter(IControllerRuntime runtime) : IAsyncActio
         }
 
         await next();
+    }
+
+    private static bool TryGetRouteId(ActionExecutingContext context, string key, out int id)
+    {
+        id = 0;
+        return context.RouteData.Values.TryGetValue(key, out var routeValue) &&
+               routeValue is string routeString && int.TryParse(routeString, out id) && id > 0;
     }
 
     private static bool TryGetTenantId(ActionExecutingContext context, out int tenantId)

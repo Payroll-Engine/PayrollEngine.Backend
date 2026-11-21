@@ -40,9 +40,7 @@ public class CaseFieldRepository(IRegulationRepository regulationRepository, ICa
             .Join(Tables.Regulation,
                 GetColumnName(Tables.Case, CaseColumn.RegulationId),
                 GetIdColumnName(Tables.Regulation))
-            .Where(q => q
-                .Where(RegulationColumn.TenantId, tenantId)
-                .OrWhere(RegulationColumn.SharedRegulation, true))
+            .WhereRegulationVisibleTo(tenantId)
             .WhereIn(GetColumnName(CaseFieldColumn.Name), caseFieldNames);
 
         if (regulationId.HasValue)

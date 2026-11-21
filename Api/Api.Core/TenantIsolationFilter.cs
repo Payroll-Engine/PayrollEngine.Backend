@@ -59,7 +59,6 @@ public class TenantIsolationFilter(IOptions<PayrollServerConfiguration> config) 
             return;
         }
 
-        var method = context.HttpContext.Request.Method;
         var hasAuthTenantHeader = context.HttpContext.Request.Headers
             .ContainsKey(BackendSpecification.TenantAuthorizationHeader);
 
@@ -81,7 +80,7 @@ public class TenantIsolationFilter(IOptions<PayrollServerConfiguration> config) 
         }
 
         // rule 5: no Auth-Tenant header, configuredLevel >= Read → cross-tenant HTTP → enforce level
-        var required = GetRequiredLevel(context, method);
+        var required = ActionSemantic.IsRead(context) ? TenantIsolationLevel.Read : TenantIsolationLevel.Write;
         if (configuredLevel < required)
         {
             context.Result = new ObjectResult(
@@ -94,22 +93,5 @@ public class TenantIsolationFilter(IOptions<PayrollServerConfiguration> config) 
         }
 
         await next();
-    }
-
-    /// <summary>Determines the required TenantIsolationLevel for an unscoped (no Auth-Tenant) request.</summary>
-    private static TenantIsolationLevel GetRequiredLevel(ActionExecutingContext context, string method)
-    {
-        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method))
-            return TenantIsolationLevel.Read;
-
-        if (HttpMethods.IsPost(method))
-        {
-            var isReadSemantic = context.ActionDescriptor.EndpointMetadata
-                .OfType<ReadSemanticAttribute>().Any();
-            return isReadSemantic ? TenantIsolationLevel.Read : TenantIsolationLevel.Write;
-        }
-
-        // PUT, PATCH, DELETE
-        return TenantIsolationLevel.Write;
     }
 }

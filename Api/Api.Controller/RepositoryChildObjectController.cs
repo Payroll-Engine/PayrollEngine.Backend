@@ -385,8 +385,8 @@ public abstract class RepositoryChildObjectController<TParentService, TService, 
             {
                 return NotFound(typeof(TParent), parentId);
             }
-            // existing object
-            if (!await Service.ExistsAsync(Runtime.DbContext, apiObject.Id))
+            // existing object of the parent
+            if (!await ChildService.ExistsAsync(Runtime.DbContext, parentId, apiObject.Id))
             {
                 return ObjectNotFoundRequest(apiObject.Id);
             }
@@ -435,13 +435,17 @@ public abstract class RepositoryChildObjectController<TParentService, TService, 
         try
         {
             // argument check
+            if (parentId <= 0)
+            {
+                return InvalidParentRequest(parentId);
+            }
             if (itemId <= 0)
             {
                 return UndefinedObjectIdRequest();
             }
 
-            // check for existing object
-            if (!await ExistsAsync(Runtime.DbContext, itemId))
+            // check for existing object of the parent
+            if (!await ChildService.ExistsAsync(Runtime.DbContext, parentId, itemId))
             {
                 return ObjectNotFoundRequest(itemId);
             }
