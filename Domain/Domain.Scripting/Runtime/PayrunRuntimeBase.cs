@@ -4,6 +4,7 @@ using System.Linq;
 using System.Globalization;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using PayrollEngine.Domain.Model;
 using PayrollEngine.Client.Scripting.Runtime;
 
@@ -409,7 +410,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
             var periodStarts = GetConsolidatedPeriodStarts(periodMoment);
             if (periodStarts.Any() && EmployeeId != null)
             {
-                var results = ResultProvider.GetConsolidatedWageTypeResultsAsync(Settings.DbContext,
+                var results = QueryJobResults(forecast, jobStatus,
+                    (queryForecast, queryStatus) => ResultProvider.GetConsolidatedWageTypeResultsAsync(Settings.DbContext,
                     new()
                     {
                         TenantId = TenantId,
@@ -417,9 +419,9 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                         DivisionId = PayrunJob.DivisionId,
                         WageTypeNumbers = wageTypeNumbers,
                         PeriodStarts = periodStarts,
-                        Forecast = forecast,
+                        Forecast = queryForecast,
                         Tags = tags,
-                        JobStatus = (PayrunJobStatus?)jobStatus,
+                        JobStatus = queryStatus,
                         EvaluationDate = EvaluationDate,
                         NoRetro = noRetro,
                         // For retro-jobs: exclude sibling retro-jobs of the current payrun so that
@@ -427,7 +429,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                         // ParentPayrunJob is the current payrun's full-job; its id is the ParentJobId
                         // of all retro-jobs in this payrun. Retro-jobs from earlier payruns are unaffected.
                         ExcludeParentJobId = ParentPayrunJob?.Id,
-                    }).GetAwaiter().GetResult()
+                    }),
+                    x => (x.WageTypeNumber, x.Start))
                     .Select(x => new Tuple<decimal, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                     x.WageTypeNumber, x.WageTypeName, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
@@ -485,7 +488,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         var periodStarts = GetConsolidatedPeriodStarts(periodMoment);
         if (periodStarts.Any() && EmployeeId != null)
         {
-            var results = ResultProvider.GetConsolidatedWageTypeCustomResultsAsync(Settings.DbContext,
+            var results = QueryJobResults(forecast, jobStatus,
+                (queryForecast, queryStatus) => ResultProvider.GetConsolidatedWageTypeCustomResultsAsync(Settings.DbContext,
                 new()
                 {
                     TenantId = TenantId,
@@ -493,13 +497,14 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     DivisionId = PayrunJob.DivisionId,
                     WageTypeNumbers = wageTypeNumbers,
                     PeriodStarts = periodStarts,
-                    Forecast = forecast,
+                    Forecast = queryForecast,
                     Tags = tags,
-                    JobStatus = (PayrunJobStatus?)jobStatus,
+                    JobStatus = queryStatus,
                     EvaluationDate = EvaluationDate,
                     NoRetro = noRetro,
                     ExcludeParentJobId = ParentPayrunJob?.Id,
-                }).GetAwaiter().GetResult().Select(x =>
+                }),
+                x => (x.WageTypeNumber, x.Start)).Select(x =>
                 new Tuple<decimal, string, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                     x.WageTypeNumber, x.WageTypeName, x.Source, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
@@ -530,18 +535,19 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         if (PayrunJob.RetroPayMode != RetroPayMode.None)
         {
             //  get retro results by the current job (current=parent)
-            var retroResults = ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
+            var retroResults = QueryJobResults(forecast, jobStatus,
+                (queryForecast, queryStatus) => ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
                 new()
                 {
                     TenantId = TenantId,
                     EmployeeId = EmployeeId.Value,
                     DivisionId = PayrunJob.DivisionId,
                     WageTypeNumbers = [wageTypeNumber],
-                    Forecast = forecast,
+                    Forecast = queryForecast,
                     Tags = tags,
-                    JobStatus = (PayrunJobStatus?)jobStatus,
+                    JobStatus = queryStatus,
                 },
-                parentPayrunJobId: PayrunJob.Id).GetAwaiter().GetResult().ToList();
+                parentPayrunJobId: PayrunJob.Id)).ToList();
             if (retroResults.Any())
             {
                 // sort from oldest to newest
@@ -554,7 +560,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 //  results period
                 var periodStart = retroResults.First().Start.ToUtc();
                 var periodEnd = retroResults.Last().End.ToUtc();
-                var periodResults = ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
+                var periodResults = QueryJobResults(forecast, null,
+                    (queryForecast, _) => ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
                     new()
                     {
                         TenantId = TenantId,
@@ -562,9 +569,9 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                         DivisionId = PayrunJob.DivisionId,
                         WageTypeNumbers = [wageTypeNumber],
                         Period = new(periodStart, periodEnd),
-                        Forecast = forecast,
+                        Forecast = queryForecast,
                         Tags = tags
-                    }).GetAwaiter().GetResult().ToList();
+                    })).ToList();
                 if (periodResults.Any())
                 {
                     // group values by period
@@ -629,7 +636,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
             return cycleCache.Get(wageTypeNumbers);
         }
 
-        return ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
+        return QueryJobResults(forecast, jobStatus,
+            (queryForecast, queryStatus) => ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
             new()
             {
                 TenantId = TenantId,
@@ -637,11 +645,11 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 DivisionId = PayrunJob.DivisionId,
                 WageTypeNumbers = wageTypeNumbers,
                 Period = new(start, end),
-                Forecast = forecast,
+                Forecast = queryForecast,
                 Tags = tags,
-                JobStatus = (PayrunJobStatus?)jobStatus,
+                JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            }).GetAwaiter().GetResult().ToList();
+            })).ToList();
     }
 
     /// <summary>
@@ -670,7 +678,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         {
             return new List<WageTypeCustomResult>();
         }
-        return ResultProvider.GetWageTypeCustomResultsAsync(Settings.DbContext,
+        return QueryJobResults(forecast, jobStatus,
+            (queryForecast, queryStatus) => ResultProvider.GetWageTypeCustomResultsAsync(Settings.DbContext,
             new()
             {
                 TenantId = TenantId,
@@ -678,11 +687,11 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 DivisionId = PayrunJob.DivisionId,
                 WageTypeNumbers = wageTypeNumbers,
                 Period = new(start, end),
-                Forecast = forecast,
+                Forecast = queryForecast,
                 Tags = tags,
-                JobStatus = (PayrunJobStatus?)jobStatus,
+                JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            }).GetAwaiter().GetResult().ToList();
+            })).ToList();
     }
 
     #endregion
@@ -722,7 +731,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         var consolidatedResults = new List<Tuple<string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>>();
         if (periodStarts.Any() && EmployeeId != null)
         {
-            var results = ResultProvider.GetConsolidatedCollectorResultsAsync(Settings.DbContext,
+            var results = QueryJobResults(forecast, jobStatus,
+                (queryForecast, queryStatus) => ResultProvider.GetConsolidatedCollectorResultsAsync(Settings.DbContext,
                 new()
                 {
                     TenantId = TenantId,
@@ -730,13 +740,14 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     DivisionId = PayrunJob.DivisionId,
                     CollectorNames = collectorNames,
                     PeriodStarts = periodStarts,
-                    Forecast = forecast,
+                    Forecast = queryForecast,
                     Tags = tags,
-                    JobStatus = (PayrunJobStatus?)jobStatus,
+                    JobStatus = queryStatus,
                     EvaluationDate = EvaluationDate,
                     NoRetro = noRetro,
                     ExcludeParentJobId = ParentPayrunJob?.Id,
-                }).GetAwaiter().GetResult().Select(x => new Tuple<string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
+                }),
+                x => (x.CollectorName, x.Start)).Select(x => new Tuple<string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                 x.CollectorName, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
             // collect results
@@ -789,7 +800,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         var consolidatedResults = new List<Tuple<string, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>>();
         if (periodStarts.Any() && EmployeeId != null)
         {
-            var results = ResultProvider.GetConsolidatedCollectorCustomResultsAsync(Settings.DbContext,
+            var results = QueryJobResults(forecast, jobStatus,
+                (queryForecast, queryStatus) => ResultProvider.GetConsolidatedCollectorCustomResultsAsync(Settings.DbContext,
                 new()
                 {
                     TenantId = TenantId,
@@ -797,13 +809,14 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     DivisionId = PayrunJob.DivisionId,
                     CollectorNames = collectorNames,
                     PeriodStarts = periodStarts,
-                    Forecast = forecast,
+                    Forecast = queryForecast,
                     Tags = tags,
-                    JobStatus = (PayrunJobStatus?)jobStatus,
+                    JobStatus = queryStatus,
                     EvaluationDate = EvaluationDate,
                     NoRetro = noRetro,
                     ExcludeParentJobId = ParentPayrunJob?.Id,
-                }).GetAwaiter().GetResult().Select(x =>
+                }),
+                x => (x.CollectorName, x.Start)).Select(x =>
                 new Tuple<string, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                     x.CollectorName, x.Source, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
@@ -839,7 +852,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
             collectorNames = collectorNames.EnsureNamespace(Namespace);
         }
 
-        var results = ResultProvider.GetCollectorResultsAsync(Settings.DbContext,
+        var results = QueryJobResults(forecast, jobStatus,
+            (queryForecast, queryStatus) => ResultProvider.GetCollectorResultsAsync(Settings.DbContext,
             new()
             {
                 TenantId = TenantId,
@@ -847,11 +861,11 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 DivisionId = PayrunJob.DivisionId,
                 CollectorNames = collectorNames,
                 Period = new(start, end),
-                Forecast = forecast,
+                Forecast = queryForecast,
                 Tags = tags,
-                JobStatus = (PayrunJobStatus?)jobStatus,
+                JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            }).GetAwaiter().GetResult().ToList();
+            })).ToList();
         return results;
     }
 
@@ -877,7 +891,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
             collectorNames = collectorNames.EnsureNamespace(Namespace);
         }
 
-        return ResultProvider.GetCollectorCustomResultsAsync(Settings.DbContext,
+        return QueryJobResults(forecast, jobStatus,
+            (queryForecast, queryStatus) => ResultProvider.GetCollectorCustomResultsAsync(Settings.DbContext,
             new()
             {
                 TenantId = TenantId,
@@ -885,11 +900,31 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 DivisionId = PayrunJob.DivisionId,
                 CollectorNames = collectorNames,
                 Period = new(start, end),
-                Forecast = forecast,
+                Forecast = queryForecast,
                 Tags = tags,
-                JobStatus = (PayrunJobStatus?)jobStatus,
+                JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            }).GetAwaiter().GetResult().ToList();
+            })).ToList();
+    }
+
+    /// <summary>
+    /// Reads results with the forecast rules of a forecast job (see <see cref="ForecastJobResults"/>):
+    /// a query without forecast name uses the forecast name of the job and a query for completed results
+    /// also reads the forecast jobs of that forecast. Legal jobs are not changed.
+    /// </summary>
+    /// <param name="forecast">The forecast name of the query</param>
+    /// <param name="jobStatus">The job status of the query</param>
+    /// <param name="fetch">Executes the query for a forecast name and a job status</param>
+    /// <param name="consolidationKey">The partition of a consolidated query, null for a range query</param>
+    private IList<T> QueryJobResults<T>(string forecast, int? jobStatus,
+        Func<string, PayrunJobStatus?, Task<IEnumerable<T>>> fetch, Func<T, object> consolidationKey = null)
+        where T : DomainObjectBase
+    {
+        var queryForecast = ForecastJobResults.ResolveForecast(PayrunJob.Forecast, forecast);
+        var queryStatus = (PayrunJobStatus?)jobStatus;
+        var includeForecastJobs = ForecastJobResults.IncludesForecastJobs(PayrunJob.Forecast, queryForecast, queryStatus);
+        return ForecastJobResults.QueryAsync(includeForecastJobs, queryStatus,
+            status => fetch(queryForecast, status), consolidationKey).GetAwaiter().GetResult();
     }
 
     /// <inheritdoc />

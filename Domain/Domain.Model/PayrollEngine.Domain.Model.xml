@@ -3717,6 +3717,50 @@
             <param name="divisionName">The name of the division</param>
             <returns>True if the employee is associated with the division, otherwise false</returns>
         </member>
+        <member name="T:PayrollEngine.Domain.Model.ForecastJobResults">
+            <summary>
+            Result reads of a forecast job.
+            A forecast job finishes in the status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/> and carries a forecast name.
+            The result queries match the job status exactly and the forecast name only when it is given, so a script that asks
+            for the completed results without a forecast name (the default) never sees the earlier jobs of its own forecast.
+            For a forecast job this class applies two rules:
+            <list type="number">
+              <item>A query without forecast name uses the forecast name of the job
+              (<see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.ResolveForecast(System.String,System.String)"/>); the results without forecast stay visible.</item>
+              <item>A query for the status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> also reads the jobs of the own forecast in the
+              status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/> (<see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/>); the two reads are merged
+              by <see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.QueryAsync``1(System.Boolean,System.Nullable{PayrollEngine.PayrunJobStatus},System.Func{System.Nullable{PayrollEngine.PayrunJobStatus},System.Threading.Tasks.Task{System.Collections.Generic.IEnumerable{``0}}},System.Func{``0,System.Object})"/>.</item>
+            </list>
+            Legal jobs and queries with an explicit forecast name are not changed.
+            </summary>
+        </member>
+        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.ResolveForecast(System.String,System.String)">
+            <summary>
+            The forecast name of a result query: the given name, or the forecast name of the job when none is given
+            </summary>
+            <param name="jobForecast">The forecast name of the running job (empty for a legal job)</param>
+            <param name="forecast">The forecast name of the query</param>
+        </member>
+        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})">
+            <summary>
+            Test if a query for completed results also reads the forecast jobs of the own forecast
+            </summary>
+            <param name="jobForecast">The forecast name of the running job (empty for a legal job)</param>
+            <param name="queryForecast">The resolved forecast name of the query</param>
+            <param name="jobStatus">The job status of the query</param>
+        </member>
+        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.QueryAsync``1(System.Boolean,System.Nullable{PayrollEngine.PayrunJobStatus},System.Func{System.Nullable{PayrollEngine.PayrunJobStatus},System.Threading.Tasks.Task{System.Collections.Generic.IEnumerable{``0}}},System.Func{``0,System.Object})">
+            <summary>
+            Reads the results of a query. When <paramref name="includeForecastJobs"/> is set, the query is executed for the
+            status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> and for the status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/> and the
+            two reads are merged; otherwise the query is executed once with <paramref name="jobStatus"/>.
+            </summary>
+            <param name="includeForecastJobs">Read the forecast jobs too, see <see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/></param>
+            <param name="jobStatus">The job status of the query</param>
+            <param name="fetch">Executes the query for a job status</param>
+            <param name="consolidationKey">The partition of a consolidated query: only the newest result (by creation date,
+            then by id) of each key remains, as in the consolidated result procedures. Without key the reads are concatenated.</param>
+        </member>
         <member name="T:PayrollEngine.Domain.Model.ICaseFieldProvider">
             <summary>
             Provides a case field

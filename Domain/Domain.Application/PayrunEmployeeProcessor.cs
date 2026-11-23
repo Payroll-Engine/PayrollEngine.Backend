@@ -370,20 +370,25 @@ internal sealed class PayrunEmployeeProcessor
             return;
         }
 
-        var results = await Settings.PayrollConsolidatedResultRepository.GetWageTypeResultsAsync(
-            Settings.DbContext,
-            new ConsolidatedWageTypeResultQuery
-            {
-                TenantId           = Tenant.Id,
-                EmployeeId         = employee.Id,
-                PeriodStarts       = completedPeriodStarts,
-                WageTypeNumbers    = consolidatedNumbers,
-                JobStatus          = PayrunJobStatus.Complete,
-                Forecast           = scope.PayrunJob.Forecast,
-                EvaluationDate     = scope.EvaluationDate,
-                NoRetro            = false,
-                ExcludeParentJobId = scope.ParentPayrunJob?.Id
-            });
+        // a forecast job also reads the forecast jobs of its own forecast, see ForecastJobResults
+        var results = await ForecastJobResults.QueryAsync(
+            ForecastJobResults.IncludesForecastJobs(scope.PayrunJob.Forecast, scope.PayrunJob.Forecast, PayrunJobStatus.Complete),
+            PayrunJobStatus.Complete,
+            async status => await Settings.PayrollConsolidatedResultRepository.GetWageTypeResultsAsync(
+                Settings.DbContext,
+                new ConsolidatedWageTypeResultQuery
+                {
+                    TenantId           = Tenant.Id,
+                    EmployeeId         = employee.Id,
+                    PeriodStarts       = completedPeriodStarts,
+                    WageTypeNumbers    = consolidatedNumbers,
+                    JobStatus          = status,
+                    Forecast           = scope.PayrunJob.Forecast,
+                    EvaluationDate     = scope.EvaluationDate,
+                    NoRetro            = false,
+                    ExcludeParentJobId = scope.ParentPayrunJob?.Id
+                }),
+            x => (x.WageTypeNumber, x.Start));
 
         scope.WageTypeConsolidatedCycleCache = new WageTypeConsolidatedCycleCache(
             periodMoment:    scope.PayrunJob.CycleStart,
@@ -415,18 +420,22 @@ internal sealed class PayrunEmployeeProcessor
         }
 
         var previousPeriodEnd = scope.PayrunJob.PeriodStart.AddDays(-1);
-        var results = await Settings.PayrollResultRepository.GetWageTypeResultsAsync(
-            Settings.DbContext,
-            new WageTypeResultQuery
-            {
-                TenantId = Tenant.Id,
-                EmployeeId = employee.Id,
-                Period = new DatePeriod(cyclePeriodStart, previousPeriodEnd),
-                WageTypeNumbers = cycleNumbers,
-                JobStatus = PayrunJobStatus.Complete,
-                Forecast = scope.PayrunJob.Forecast,
-                EvaluationDate = scope.EvaluationDate
-            });
+        // a forecast job also reads the forecast jobs of its own forecast, see ForecastJobResults
+        var results = await ForecastJobResults.QueryAsync(
+            ForecastJobResults.IncludesForecastJobs(scope.PayrunJob.Forecast, scope.PayrunJob.Forecast, PayrunJobStatus.Complete),
+            PayrunJobStatus.Complete,
+            async status => await Settings.PayrollResultRepository.GetWageTypeResultsAsync(
+                Settings.DbContext,
+                new WageTypeResultQuery
+                {
+                    TenantId = Tenant.Id,
+                    EmployeeId = employee.Id,
+                    Period = new DatePeriod(cyclePeriodStart, previousPeriodEnd),
+                    WageTypeNumbers = cycleNumbers,
+                    JobStatus = status,
+                    Forecast = scope.PayrunJob.Forecast,
+                    EvaluationDate = scope.EvaluationDate
+                }));
 
         scope.WageTypeCycleCache = new WageTypeCycleCache(
             cycleStart: scope.PayrunJob.CycleStart,
