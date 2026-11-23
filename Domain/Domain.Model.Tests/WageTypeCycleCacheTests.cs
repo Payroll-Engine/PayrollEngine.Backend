@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PayrollEngine.Domain.Model.Repository;
 using Xunit;
 
@@ -38,7 +39,7 @@ public class WageTypeCycleCacheTests
         var cache = BuildCache([5150m], [MakeResult(5150m, CycleStart)]);
         var wrongStart = CycleStart.AddDays(1);
 
-        var result = cache.CanServe([5150m], wrongStart, PreviousPeriodEnd);
+        var result = cache.CanServe([5150m], wrongStart, PreviousPeriodEnd, null, PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -49,7 +50,7 @@ public class WageTypeCycleCacheTests
         var cache = BuildCache([5150m], [MakeResult(5150m, CycleStart)]);
         var wrongEnd = PreviousPeriodEnd.AddDays(1);
 
-        var result = cache.CanServe([5150m], CycleStart, wrongEnd);
+        var result = cache.CanServe([5150m], CycleStart, wrongEnd, null, PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -59,7 +60,7 @@ public class WageTypeCycleCacheTests
     {
         var cache = BuildCache([5150m], [MakeResult(5150m, CycleStart)]);
 
-        var result = cache.CanServe([8100m], CycleStart, PreviousPeriodEnd);
+        var result = cache.CanServe([8100m], CycleStart, PreviousPeriodEnd, null, PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -73,7 +74,7 @@ public class WageTypeCycleCacheTests
             MakeResult(8100m, CycleStart)
         ]);
 
-        var result = cache.CanServe([5150m, 8100m, 9999m], CycleStart, PreviousPeriodEnd);
+        var result = cache.CanServe([5150m, 8100m, 9999m], CycleStart, PreviousPeriodEnd, null, PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -87,7 +88,7 @@ public class WageTypeCycleCacheTests
             MakeResult(8100m, CycleStart)
         ]);
 
-        var result = cache.CanServe([5150m, 8100m], CycleStart, PreviousPeriodEnd);
+        var result = cache.CanServe([5150m, 8100m], CycleStart, PreviousPeriodEnd, null, PayrunJobStatus.Complete);
 
         Assert.True(result);
     }
@@ -102,7 +103,7 @@ public class WageTypeCycleCacheTests
             MakeResult(5100m, CycleStart)
         ]);
 
-        var result = cache.CanServe([5150m, 8100m], CycleStart, PreviousPeriodEnd);
+        var result = cache.CanServe([5150m, 8100m], CycleStart, PreviousPeriodEnd, null, PayrunJobStatus.Complete);
 
         Assert.True(result);
     }
@@ -216,5 +217,95 @@ public class WageTypeCycleCacheTests
         Assert.Contains(8100m, cache.WageTypeNumbers);
         Assert.Contains(5100m, cache.WageTypeNumbers);
         Assert.Equal(3, cache.WageTypeNumbers.Count);
+    }
+
+    // -------------------------------------------------------------------------
+    // Forecast job cache
+    // -------------------------------------------------------------------------
+
+    private static WageTypeResult MakeResult(int id, DateTime created, decimal number, DateTime periodStart,
+        decimal value, string forecast = null)
+    {
+        var result = MakeResult(number, periodStart, value);
+        result.Id = id;
+        result.Created = created;
+        result.Forecast = forecast;
+        return result;
+    }
+
+    [Fact]
+    public void Get_LegalJob_KeepsTheNewestResultOfAPeriod()
+    {
+        var january = new DateTime(2026, 1, 1);
+        var cache = BuildCache([5150m],
+        [
+            MakeResult(1, january, 5150m, january, 100m),
+            MakeResult(2, january.AddDays(40), 5150m, january, 110m)
+        ]);
+
+        Assert.Equal(110m, Assert.Single(cache.Get([5150m])).Value);
+    }
+
+    [Fact]
+    public void Get_ForecastJob_KeepsAllResultsOfAPeriod()
+    {
+        var january = new DateTime(2026, 1, 1);
+        var cache = new WageTypeCycleCache(CycleStart, PreviousPeriodEnd, [5150m],
+        [
+            MakeResult(1, january, 5150m, january, 100m, "Budget"),
+            MakeResult(2, january.AddDays(40), 5150m, january, 110m, "Budget")
+        ], "Budget");
+
+        Assert.Equal([1, 2], cache.Get([5150m]).Select(x => x.Id));
+    }
+
+    [Fact]
+    public void Get_ForecastJob_OrdersByCreationDateThenId()
+    {
+        var january = new DateTime(2026, 1, 1);
+        var february = new DateTime(2026, 2, 1);
+        var cache = new WageTypeCycleCache(CycleStart, PreviousPeriodEnd, [5150m],
+        [
+            MakeResult(1, january, 5150m, january, 100m, "Budget"),
+            MakeResult(3, february, 5150m, february, 200m, "Budget"),
+            MakeResult(2, february, 5150m, january, 110m, "Budget"),
+            MakeResult(4, february.AddDays(10), 5150m, january, 120m, "Budget")
+        ], "Budget");
+
+        Assert.Equal([1, 2, 3, 4], cache.Get([5150m]).Select(x => x.Id));
+    }
+
+    [Fact]
+    public void CanServe_ForecastJob_QueryWithThePreloadParameters_IsTrue()
+    {
+        var cache = new WageTypeCycleCache(CycleStart, PreviousPeriodEnd, [5150m], [], "Budget");
+
+        Assert.True(cache.CanServe([5150m], CycleStart, PreviousPeriodEnd, null, PayrunJobStatus.Complete));
+        Assert.True(cache.CanServe([5150m], CycleStart, PreviousPeriodEnd, " ", PayrunJobStatus.Complete));
+    }
+
+    [Theory]
+    [InlineData("Budget", PayrunJobStatus.Complete)]
+    [InlineData("budget", PayrunJobStatus.Complete)]
+    [InlineData("Other", PayrunJobStatus.Complete)]
+    [InlineData(null, null)]
+    [InlineData(null, PayrunJobStatus.Draft)]
+    [InlineData(null, PayrunJobStatus.Forecast)]
+    public void CanServe_ForecastJob_OtherQueryParameters_IsFalse(string forecast, PayrunJobStatus? jobStatus)
+    {
+        var cache = new WageTypeCycleCache(CycleStart, PreviousPeriodEnd, [5150m], [], "Budget");
+
+        Assert.False(cache.CanServe([5150m], CycleStart, PreviousPeriodEnd, forecast, jobStatus));
+    }
+
+    [Theory]
+    [InlineData("Other", PayrunJobStatus.Complete)]
+    [InlineData(null, null)]
+    [InlineData(null, PayrunJobStatus.Draft)]
+    public void CanServe_LegalJob_IgnoresForecastAndStatus(string forecast, PayrunJobStatus? jobStatus)
+    {
+        var cache = BuildCache([5150m], []);
+
+        Assert.True(cache.CanServe([5150m], CycleStart, PreviousPeriodEnd, forecast, jobStatus));
     }
 }

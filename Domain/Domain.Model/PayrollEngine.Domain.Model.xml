@@ -3720,16 +3720,31 @@
         <member name="T:PayrollEngine.Domain.Model.ForecastJobResults">
             <summary>
             Result reads of a forecast job.
-            A forecast job finishes in the status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/> and carries a forecast name.
-            The result queries match the job status exactly and the forecast name only when it is given, so a script that asks
-            for the completed results without a forecast name (the default) never sees the earlier jobs of its own forecast.
-            For a forecast job this class applies two rules:
+            A forecast job carries a forecast name and finishes in the status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/>, unless
+            another completed job status is requested. The result queries match the job status exactly and return the results
+            without forecast and the results of the given forecast name, so a script that asks for the completed results without
+            a forecast name (the default) would never see the earlier jobs of its own forecast.
+            For a forecast job this class applies the following rules:
             <list type="number">
-              <item>A query without forecast name uses the forecast name of the job
-              (<see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.ResolveForecast(System.String,System.String)"/>); the results without forecast stay visible.</item>
-              <item>A query for the status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> also reads the jobs of the own forecast in the
-              status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/> (<see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/>); the two reads are merged
-              by <see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.QueryAsync``1(System.Boolean,System.Nullable{PayrollEngine.PayrunJobStatus},System.Func{System.Nullable{PayrollEngine.PayrunJobStatus},System.Threading.Tasks.Task{System.Collections.Generic.IEnumerable{``0}}},System.Func{``0,System.Object})"/>.</item>
+              <item>A query without forecast name uses the forecast name of the job (<see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.ResolveForecast(System.String,System.String)"/>). Only this
+              default includes the forecast jobs; a query with an explicit forecast name, also the own one, reads as before.</item>
+              <item>A query for the status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> reads the jobs in the status
+              <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> and the jobs in the status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/>.</item>
+              <item>A query without status reads the results without forecast in any status and the results of the own forecast
+              in the status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> or <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/>; results of the own
+              forecast in another status (e.g. <see cref="F:PayrollEngine.PayrunJobStatus.Draft"/> or <see cref="F:PayrollEngine.PayrunJobStatus.Abort"/>)
+              are not read.</item>
+              <item>A consolidated query keeps the newest result (by creation date, then by id) of each key, as the consolidated
+              result procedures do.</item>
+              <item>A range query keeps for each key the results of the source (results without forecast or results of the
+              forecast) that holds the newest result of the key (by creation date, then by id). All results of this source
+              remain, a period can have several results (e.g. from retro jobs).</item>
+              <item>The results are ordered by creation date, then by id.</item>
+              <item>Tags are applied by each read, before the merge: the merge compares only results that match the tags. A newer
+              result of the other source without the tags does not hide an older result with the tags.</item>
+              <item>Forecast names are case-sensitive: the forecast jobs are included only with the forecast name of the job as
+              default. An explicit forecast name, also one that differs from the job's name only in case, is passed to the
+              result queries unchanged; whether it matches the stored results depends on the database collation.</item>
             </list>
             Legal jobs and queries with an explicit forecast name are not changed.
             </summary>
@@ -3740,26 +3755,38 @@
             </summary>
             <param name="jobForecast">The forecast name of the running job (empty for a legal job)</param>
             <param name="forecast">The forecast name of the query</param>
+            <returns>The forecast name of the query and whether it is the default forecast name of the job</returns>
         </member>
-        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})">
+        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.Boolean,System.Nullable{PayrollEngine.PayrunJobStatus})">
             <summary>
-            Test if a query for completed results also reads the forecast jobs of the own forecast
+            Test if a query also reads the forecast jobs of the own forecast:
+            a query with the default forecast name for the status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> or without status
+            </summary>
+            <param name="forecastDefaulted">The forecast name of the query is the default forecast name of the job,
+            see <see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.ResolveForecast(System.String,System.String)"/></param>
+            <param name="jobStatus">The job status of the query</param>
+        </member>
+        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.PreloadForecast(System.String)">
+            <summary>
+            The forecast name of a pre-load query of the running job: a forecast job uses its forecast name as default,
+            a job without forecast name queries with its own (empty) forecast name, as its results were stored with it
             </summary>
             <param name="jobForecast">The forecast name of the running job (empty for a legal job)</param>
-            <param name="queryForecast">The resolved forecast name of the query</param>
-            <param name="jobStatus">The job status of the query</param>
         </member>
-        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.QueryAsync``1(System.Boolean,System.Nullable{PayrollEngine.PayrunJobStatus},System.Func{System.Nullable{PayrollEngine.PayrunJobStatus},System.Threading.Tasks.Task{System.Collections.Generic.IEnumerable{``0}}},System.Func{``0,System.Object})">
+        <member name="M:PayrollEngine.Domain.Model.ForecastJobResults.QueryAsync``1(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus},System.Func{System.String,System.Nullable{PayrollEngine.PayrunJobStatus},System.Threading.Tasks.Task{System.Collections.Generic.IEnumerable{``0}}},System.Func{``0,System.String},System.Func{``0,System.Object},System.Boolean)">
             <summary>
-            Reads the results of a query. When <paramref name="includeForecastJobs"/> is set, the query is executed for the
-            status <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/> and for the status <see cref="F:PayrollEngine.PayrunJobStatus.Forecast"/> and the
-            two reads are merged; otherwise the query is executed once with <paramref name="jobStatus"/>.
+            Reads the results of a query with the rules of this class.
+            A legal job and a query with an explicit forecast name execute the query once with the given forecast name and
+            status, the results are returned unchanged.
             </summary>
-            <param name="includeForecastJobs">Read the forecast jobs too, see <see cref="M:PayrollEngine.Domain.Model.ForecastJobResults.IncludesForecastJobs(System.String,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/></param>
+            <param name="jobForecast">The forecast name of the running job (empty for a legal job)</param>
+            <param name="forecast">The forecast name of the query</param>
             <param name="jobStatus">The job status of the query</param>
-            <param name="fetch">Executes the query for a job status</param>
-            <param name="consolidationKey">The partition of a consolidated query: only the newest result (by creation date,
-            then by id) of each key remains, as in the consolidated result procedures. Without key the reads are concatenated.</param>
+            <param name="fetch">Executes the query for a forecast name and a job status</param>
+            <param name="resultForecast">The forecast name of a result (empty for a result without forecast)</param>
+            <param name="periodKey">The key of the results of a period: for a consolidated query the partition of the
+            consolidated result procedure, for a range query the same partition. Without key the reads are concatenated.</param>
+            <param name="consolidated">The query is consolidated: keep only the newest result of each key</param>
         </member>
         <member name="T:PayrollEngine.Domain.Model.ICaseFieldProvider">
             <summary>
@@ -6532,7 +6559,8 @@
             <summary>
             The completed payrun job status, used by test runner to bypass the manual workflow.
             If set, the background processor finalizes the job with this status instead of leaving it in Draft.
-            Null (default) means the job stays in Draft after calculation, following the normal workflow.
+            Null (default) means the job stays in Draft after calculation, following the normal workflow;
+            a forecast job (with forecast name) is finalized with the status Forecast.
             </summary>
         </member>
         <member name="P:PayrollEngine.Domain.Model.PayrunJobInvocation.PeriodStart">
@@ -9230,39 +9258,47 @@
              The retro-merge is applied by the existing <c>GetConsolidatedWageTypeResults</c>
              stored procedure at pre-load time — the cache stores the already-consolidated values.
              Queries with <c>noRetro = true</c> always bypass the cache.
+             The pre-load reads the completed results without forecast name (see <see cref="T:PayrollEngine.Domain.Model.ForecastJobResults"/>).
+             A cache of a legal job serves the queries without checking the forecast name and the job status.
              </summary>
         </member>
         <member name="P:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.PeriodMoment">
             <summary>
             The period moment used for the pre-load query (typically <c>PayrunJob.CycleStart</c>).
-            Used in <see cref="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.Boolean)"/> to verify the query covers the same period range.
+            Used in <see cref="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.Boolean,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/> to verify the query covers the same period range.
             </summary>
         </member>
         <member name="P:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.WageTypeNumbers">
             <summary>The WageType numbers pre-loaded into this cache.</summary>
         </member>
-        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.#ctor(System.DateTime,System.Collections.Generic.IEnumerable{System.Decimal},System.Collections.Generic.IEnumerable{PayrollEngine.Domain.Model.WageTypeResult})">
+        <member name="P:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.Forecast">
+            <summary>The forecast name of the job (empty for a legal job).</summary>
+        </member>
+        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.#ctor(System.DateTime,System.Collections.Generic.IEnumerable{System.Decimal},System.Collections.Generic.IEnumerable{PayrollEngine.Domain.Model.WageTypeResult},System.String)">
             <summary>
             Initialises the cache from the bulk-loaded consolidated results.
             </summary>
             <param name="periodMoment">The period moment used for the pre-load query.</param>
             <param name="wageTypeNumbers">The WageType numbers that were pre-loaded.</param>
             <param name="results">The already-consolidated DB results to populate the cache from.</param>
+            <param name="forecast">The forecast name of the job (empty for a legal job).</param>
         </member>
-        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.Boolean)">
+        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.Boolean,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})">
             <summary>
             Returns <c>true</c> when this cache can fully serve the given query without a DB call.
             <list type="bullet">
               <item><paramref name="noRetro"/> must be <c>false</c> — the cache always stores retro-merged values.</item>
               <item><paramref name="periodMoment"/> must match the cache's <see cref="P:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.PeriodMoment"/> exactly.</item>
               <item>All <paramref name="numbers"/> must be among the pre-loaded WageType numbers.</item>
+              <item>A cache of a forecast job serves only queries with the parameters of the pre-load: no
+              <paramref name="forecast"/> name and the <paramref name="jobStatus"/> <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/>.</item>
             </list>
             </summary>
         </member>
         <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.Get(System.Collections.Generic.IList{System.Decimal})">
             <summary>
             Returns the cached consolidated results for the given WageType numbers.
-            Only call after <see cref="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.Boolean)"/> returns <c>true</c>.
+            Only call after <see cref="M:PayrollEngine.Domain.Model.Repository.WageTypeConsolidatedCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.Boolean,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/> returns <c>true</c>.
             </summary>
         </member>
         <member name="T:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache">
@@ -9273,6 +9309,10 @@
             Serves <c>GetWageTypeResults(cycleStart, previousPeriodEnd)</c> calls from memory,
             eliminating one DB round-trip per qualifying WageType per employee.
             Works for any calendar cycle type (annual, quarterly, monthly, etc.).
+            The pre-load reads the completed results without forecast name (see <see cref="T:PayrollEngine.Domain.Model.ForecastJobResults"/>).
+            A cache of a forecast job holds all pre-loaded results of a period and serves the same results as the query.
+            A cache of a legal job keeps the newest result per period and serves the queries without checking the
+            forecast name and the job status.
             </summary>
         </member>
         <member name="P:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.CycleStart">
@@ -9287,26 +9327,33 @@
         <member name="P:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.WageTypeNumbers">
             <summary>The WageType numbers pre-loaded into this cache.</summary>
         </member>
-        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.#ctor(System.DateTime,System.DateTime,System.Collections.Generic.IEnumerable{System.Decimal},System.Collections.Generic.IEnumerable{PayrollEngine.Domain.Model.WageTypeResult})">
+        <member name="P:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.Forecast">
+            <summary>The forecast name of the job (empty for a legal job).</summary>
+        </member>
+        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.#ctor(System.DateTime,System.DateTime,System.Collections.Generic.IEnumerable{System.Decimal},System.Collections.Generic.IEnumerable{PayrollEngine.Domain.Model.WageTypeResult},System.String)">
             <summary>
             Initialises the cache from the bulk-loaded results.
             </summary>
             <param name="cycleStart">Inclusive lower bound of the covered date range.</param>
             <param name="previousPeriodEnd">Inclusive upper bound (<c>PeriodStart - 1 day</c>).</param>
             <param name="wageTypeNumbers">The WageType numbers that were pre-loaded.</param>
-            <param name="results">The raw DB results to populate the cache from.</param>
+            <param name="results">The DB results to populate the cache from, ordered by creation date.</param>
+            <param name="forecast">The forecast name of the job (empty for a legal job).</param>
         </member>
-        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.DateTime)">
+        <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.DateTime,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})">
             <summary>
             Returns <c>true</c> when this cache can fully serve the given query without a DB call.
             The <paramref name="start"/>/<paramref name="end"/> range must match exactly and all
             requested numbers must be among the pre-loaded WageType numbers.
+            A cache of a forecast job serves only queries with the parameters of the pre-load:
+            no <paramref name="forecast"/> name and the <paramref name="jobStatus"/> <see cref="F:PayrollEngine.PayrunJobStatus.Complete"/>.
             </summary>
         </member>
         <member name="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.Get(System.Collections.Generic.IList{System.Decimal})">
             <summary>
             Returns the cached results for the given WageType numbers.
-            Only call after <see cref="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.DateTime)"/> returns <c>true</c>.
+            The results of a forecast job cache are ordered by creation date, then by id, across all WageType numbers.
+            Only call after <see cref="M:PayrollEngine.Domain.Model.Repository.WageTypeCycleCache.CanServe(System.Collections.Generic.IList{System.Decimal},System.DateTime,System.DateTime,System.String,System.Nullable{PayrollEngine.PayrunJobStatus})"/> returns <c>true</c>.
             </summary>
         </member>
         <member name="T:PayrollEngine.Domain.Model.RetroPayrunJob">

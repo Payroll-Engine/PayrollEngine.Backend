@@ -38,7 +38,7 @@ public class WageTypeConsolidatedCycleCacheTests
     {
         var cache = BuildCache([5001m], [MakeResult(5001m, CycleStart)]);
 
-        var result = cache.CanServe([5001m], CycleStart, noRetro: true);
+        var result = cache.CanServe([5001m], CycleStart, noRetro: true, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -48,7 +48,7 @@ public class WageTypeConsolidatedCycleCacheTests
     {
         var cache = BuildCache([5001m], [MakeResult(5001m, CycleStart)]);
 
-        var result = cache.CanServe([5001m], CycleStart, noRetro: false);
+        var result = cache.CanServe([5001m], CycleStart, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.True(result);
     }
@@ -63,7 +63,7 @@ public class WageTypeConsolidatedCycleCacheTests
         var cache = BuildCache([5001m], [MakeResult(5001m, CycleStart)]);
         var differentMoment = CycleStart.AddMonths(1);
 
-        var result = cache.CanServe([5001m], differentMoment, noRetro: false);
+        var result = cache.CanServe([5001m], differentMoment, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -73,7 +73,7 @@ public class WageTypeConsolidatedCycleCacheTests
     {
         var cache = BuildCache([5001m], [MakeResult(5001m, CycleStart)]);
 
-        var result = cache.CanServe([5001m], CycleStart, noRetro: false);
+        var result = cache.CanServe([5001m], CycleStart, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.True(result);
     }
@@ -87,7 +87,7 @@ public class WageTypeConsolidatedCycleCacheTests
     {
         var cache = BuildCache([5001m], [MakeResult(5001m, CycleStart)]);
 
-        var result = cache.CanServe([9999m], CycleStart, noRetro: false);
+        var result = cache.CanServe([9999m], CycleStart, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -101,7 +101,7 @@ public class WageTypeConsolidatedCycleCacheTests
             MakeResult(5002m, CycleStart)
         ]);
 
-        var result = cache.CanServe([5001m, 5002m, 9999m], CycleStart, noRetro: false);
+        var result = cache.CanServe([5001m, 5002m, 9999m], CycleStart, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.False(result);
     }
@@ -116,7 +116,7 @@ public class WageTypeConsolidatedCycleCacheTests
             MakeResult(5004m, CycleStart)
         ]);
 
-        var result = cache.CanServe([5001m, 5002m], CycleStart, noRetro: false);
+        var result = cache.CanServe([5001m, 5002m], CycleStart, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete);
 
         Assert.True(result);
     }
@@ -222,5 +222,42 @@ public class WageTypeConsolidatedCycleCacheTests
         Assert.Contains(5002m, cache.WageTypeNumbers);
         Assert.Contains(5004m, cache.WageTypeNumbers);
         Assert.Equal(3, cache.WageTypeNumbers.Count);
+    }
+
+    // -------------------------------------------------------------------------
+    // CanServe — forecast name and job status
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void CanServe_ForecastJob_QueryWithThePreloadParameters_IsTrue()
+    {
+        var cache = new WageTypeConsolidatedCycleCache(CycleStart, [5001m], [], "Budget");
+
+        Assert.True(cache.CanServe([5001m], CycleStart, noRetro: false, forecast: null, jobStatus: PayrunJobStatus.Complete));
+    }
+
+    [Theory]
+    [InlineData("Budget", PayrunJobStatus.Complete)]
+    [InlineData("budget", PayrunJobStatus.Complete)]
+    [InlineData("Other", PayrunJobStatus.Complete)]
+    [InlineData(null, null)]
+    [InlineData(null, PayrunJobStatus.Release)]
+    [InlineData(null, PayrunJobStatus.Forecast)]
+    public void CanServe_ForecastJob_OtherQueryParameters_IsFalse(string forecast, PayrunJobStatus? jobStatus)
+    {
+        var cache = new WageTypeConsolidatedCycleCache(CycleStart, [5001m], [], "Budget");
+
+        Assert.False(cache.CanServe([5001m], CycleStart, noRetro: false, forecast: forecast, jobStatus: jobStatus));
+    }
+
+    [Theory]
+    [InlineData("Other", PayrunJobStatus.Complete)]
+    [InlineData(null, null)]
+    [InlineData(null, PayrunJobStatus.Draft)]
+    public void CanServe_LegalJob_IgnoresForecastAndStatus(string forecast, PayrunJobStatus? jobStatus)
+    {
+        var cache = BuildCache([5001m], []);
+
+        Assert.True(cache.CanServe([5001m], CycleStart, noRetro: false, forecast: forecast, jobStatus: jobStatus));
     }
 }

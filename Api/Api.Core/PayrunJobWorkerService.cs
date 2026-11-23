@@ -235,8 +235,7 @@ public class PayrunJobWorkerService : BackgroundService
     /// <summary>
     /// Finalizes a payrun job as completed after successful processor execution.
     /// Only called when the processor returned without setting <see cref="PayrunJob.JobEnd"/>.
-    /// Uses <see cref="PayrunJobStatus.Complete"/> as the target status, independent
-    /// of the original invocation request status.
+    /// The target status is determined by <see cref="GetCompletedJobStatus"/>.
     /// </summary>
     /// <param name="queueItem">The queue item identifying the job.</param>
     /// <param name="payrunJob">The in-memory job object returned by the processor,
@@ -262,12 +261,11 @@ public class PayrunJobWorkerService : BackgroundService
                 // JobEnd always marks the calculation as finished (not the workflow).
                 // The status determines what happens next:
                 // - Draft (default): calculation done, user advances the workflow manually.
+                // - Forecast (default of a forecast job): forecast jobs have no workflow.
                 // - CompletedJobStatus set (e.g. TestRunner): finalize with the requested status.
                 // Abort is excluded: it can only happen via AbortJobAsync (processor failure path).
                 // A test may send CompletedJobStatus=Abort as an expectation signal; ignore it here.
-                var completedStatus = queueItem.JobInvocation.CompletedJobStatus is PayrunJobStatus.Abort
-                    ? null
-                    : queueItem.JobInvocation.CompletedJobStatus;
+                var completedStatus = GetCompletedJobStatus(queueItem.JobInvocation.CompletedJobStatus, job.Forecast);
                 job.JobStatus = completedStatus ?? PayrunJobStatus.Draft;
                 job.JobEnd = Date.Now;
                 job.Message = completedStatus.HasValue
@@ -288,6 +286,23 @@ public class PayrunJobWorkerService : BackgroundService
             Log.Error(ex,
                 $"Failed to mark job {queueItem.PayrunJobId} as completed.");
         }
+    }
+
+    /// <summary>
+    /// The status of a payrun job finalized after the calculation
+    /// </summary>
+    /// <param name="requestedStatus">The requested completed job status,
+    /// <see cref="PayrunJobStatus.Abort"/> is ignored</param>
+    /// <param name="forecast">The forecast name of the job</param>
+    /// <returns>The requested status; without request <see cref="PayrunJobStatus.Forecast"/> for a forecast job,
+    /// and null for other jobs: the job stays in <see cref="PayrunJobStatus.Draft"/></returns>
+    public static PayrunJobStatus? GetCompletedJobStatus(PayrunJobStatus? requestedStatus, string forecast)
+    {
+        if (requestedStatus.HasValue && requestedStatus.Value != PayrunJobStatus.Abort)
+        {
+            return requestedStatus;
+        }
+        return string.IsNullOrWhiteSpace(forecast) ? null : PayrunJobStatus.Forecast;
     }
 
     /// <summary>

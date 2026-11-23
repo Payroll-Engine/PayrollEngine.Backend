@@ -399,7 +399,8 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         {
             // serve from pre-loaded consolidated cycle cache when available and query matches
             var consolidatedCache = Settings.WageTypeConsCache;
-            if (consolidatedCache != null && consolidatedCache.CanServe(wageTypeNumbers, periodMoment, noRetro))
+            if (consolidatedCache != null &&
+                consolidatedCache.CanServe(wageTypeNumbers, periodMoment, noRetro, forecast, (PayrunJobStatus?)jobStatus))
             {
                 return consolidatedCache.Get(wageTypeNumbers)
                     .Select(x => new Tuple<decimal, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
@@ -430,7 +431,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                         // of all retro-jobs in this payrun. Retro-jobs from earlier payruns are unaffected.
                         ExcludeParentJobId = ParentPayrunJob?.Id,
                     }),
-                    x => (x.WageTypeNumber, x.Start))
+                    x => x.Forecast, x => (x.WageTypeNumber, x.Start), consolidated: true)
                     .Select(x => new Tuple<decimal, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                     x.WageTypeNumber, x.WageTypeName, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
@@ -504,7 +505,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     NoRetro = noRetro,
                     ExcludeParentJobId = ParentPayrunJob?.Id,
                 }),
-                x => (x.WageTypeNumber, x.Start)).Select(x =>
+                x => x.Forecast, x => (x.WageTypeNumber, x.Start), consolidated: true).Select(x =>
                 new Tuple<decimal, string, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                     x.WageTypeNumber, x.WageTypeName, x.Source, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
@@ -547,7 +548,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     Tags = tags,
                     JobStatus = queryStatus,
                 },
-                parentPayrunJobId: PayrunJob.Id)).ToList();
+                parentPayrunJobId: PayrunJob.Id), x => x.Forecast).ToList();
             if (retroResults.Any())
             {
                 // sort from oldest to newest
@@ -561,7 +562,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 var periodStart = retroResults.First().Start.ToUtc();
                 var periodEnd = retroResults.Last().End.ToUtc();
                 var periodResults = QueryJobResults(forecast, null,
-                    (queryForecast, _) => ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
+                    (queryForecast, queryStatus) => ResultProvider.GetWageTypeResultsAsync(Settings.DbContext,
                     new()
                     {
                         TenantId = TenantId,
@@ -570,8 +571,9 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                         WageTypeNumbers = [wageTypeNumber],
                         Period = new(periodStart, periodEnd),
                         Forecast = queryForecast,
-                        Tags = tags
-                    })).ToList();
+                        Tags = tags,
+                        JobStatus = queryStatus
+                    }), x => x.Forecast).ToList();
                 if (periodResults.Any())
                 {
                     // group values by period
@@ -631,7 +633,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
 
         // serve from pre-loaded cycle cache when available and range matches
         var cycleCache = Settings.WageTypeYtdCache;
-        if (cycleCache != null && cycleCache.CanServe(wageTypeNumbers, start, end))
+        if (cycleCache != null && cycleCache.CanServe(wageTypeNumbers, start, end, forecast, (PayrunJobStatus?)jobStatus))
         {
             return cycleCache.Get(wageTypeNumbers);
         }
@@ -649,7 +651,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 Tags = tags,
                 JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            })).ToList();
+            }), x => x.Forecast, x => (x.WageTypeNumber, x.Start)).ToList();
     }
 
     /// <summary>
@@ -691,7 +693,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 Tags = tags,
                 JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            })).ToList();
+            }), x => x.Forecast, x => (x.WageTypeNumber, x.Start)).ToList();
     }
 
     #endregion
@@ -731,6 +733,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         var consolidatedResults = new List<Tuple<string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>>();
         if (periodStarts.Any() && EmployeeId != null)
         {
+            // the procedure partitions by the collector name hash: two names with the same hash are one partition there
             var results = QueryJobResults(forecast, jobStatus,
                 (queryForecast, queryStatus) => ResultProvider.GetConsolidatedCollectorResultsAsync(Settings.DbContext,
                 new()
@@ -747,7 +750,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     NoRetro = noRetro,
                     ExcludeParentJobId = ParentPayrunJob?.Id,
                 }),
-                x => (x.CollectorName, x.Start)).Select(x => new Tuple<string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
+                x => x.Forecast, x => (x.CollectorName, x.Start), consolidated: true).Select(x => new Tuple<string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                 x.CollectorName, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
             // collect results
@@ -800,6 +803,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
         var consolidatedResults = new List<Tuple<string, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>>();
         if (periodStarts.Any() && EmployeeId != null)
         {
+            // the procedure partitions by the collector name hash: two names with the same hash are one partition there
             var results = QueryJobResults(forecast, jobStatus,
                 (queryForecast, queryStatus) => ResultProvider.GetConsolidatedCollectorCustomResultsAsync(Settings.DbContext,
                 new()
@@ -816,7 +820,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                     NoRetro = noRetro,
                     ExcludeParentJobId = ParentPayrunJob?.Id,
                 }),
-                x => (x.CollectorName, x.Start)).Select(x =>
+                x => x.Forecast, x => (x.CollectorName, x.Start), consolidated: true).Select(x =>
                 new Tuple<string, string, Tuple<DateTime, DateTime>, decimal, List<string>, Dictionary<string, object>>(
                     x.CollectorName, x.Source, new(x.Start, x.End), x.Value, x.Tags, x.Attributes)).ToList();
 
@@ -852,6 +856,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
             collectorNames = collectorNames.EnsureNamespace(Namespace);
         }
 
+        // keyed by the collector name, the consolidated procedure partitions by the collector name hash
         var results = QueryJobResults(forecast, jobStatus,
             (queryForecast, queryStatus) => ResultProvider.GetCollectorResultsAsync(Settings.DbContext,
             new()
@@ -865,7 +870,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 Tags = tags,
                 JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            })).ToList();
+            }), x => x.Forecast, x => (x.CollectorName, x.Start)).ToList();
         return results;
     }
 
@@ -891,6 +896,7 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
             collectorNames = collectorNames.EnsureNamespace(Namespace);
         }
 
+        // keyed by the collector name, the consolidated procedure partitions by the collector name hash
         return QueryJobResults(forecast, jobStatus,
             (queryForecast, queryStatus) => ResultProvider.GetCollectorCustomResultsAsync(Settings.DbContext,
             new()
@@ -904,28 +910,27 @@ public abstract class PayrunRuntimeBase : PayrollRuntimeBase, IPayrunRuntime
                 Tags = tags,
                 JobStatus = queryStatus,
                 EvaluationDate = EvaluationDate
-            })).ToList();
+            }), x => x.Forecast, x => (x.CollectorName, x.Start)).ToList();
     }
 
     /// <summary>
     /// Reads results with the forecast rules of a forecast job (see <see cref="ForecastJobResults"/>):
     /// a query without forecast name uses the forecast name of the job and a query for completed results
-    /// also reads the forecast jobs of that forecast. Legal jobs are not changed.
+    /// or without status also reads the forecast jobs of that forecast. Legal jobs and queries with an
+    /// explicit forecast name are not changed.
     /// </summary>
     /// <param name="forecast">The forecast name of the query</param>
     /// <param name="jobStatus">The job status of the query</param>
     /// <param name="fetch">Executes the query for a forecast name and a job status</param>
-    /// <param name="consolidationKey">The partition of a consolidated query, null for a range query</param>
+    /// <param name="resultForecast">The forecast name of a result</param>
+    /// <param name="periodKey">The key of the results of a period, null to concatenate the reads</param>
+    /// <param name="consolidated">The query is consolidated</param>
     private IList<T> QueryJobResults<T>(string forecast, int? jobStatus,
-        Func<string, PayrunJobStatus?, Task<IEnumerable<T>>> fetch, Func<T, object> consolidationKey = null)
-        where T : DomainObjectBase
-    {
-        var queryForecast = ForecastJobResults.ResolveForecast(PayrunJob.Forecast, forecast);
-        var queryStatus = (PayrunJobStatus?)jobStatus;
-        var includeForecastJobs = ForecastJobResults.IncludesForecastJobs(PayrunJob.Forecast, queryForecast, queryStatus);
-        return ForecastJobResults.QueryAsync(includeForecastJobs, queryStatus,
-            status => fetch(queryForecast, status), consolidationKey).GetAwaiter().GetResult();
-    }
+        Func<string, PayrunJobStatus?, Task<IEnumerable<T>>> fetch, Func<T, string> resultForecast,
+        Func<T, object> periodKey = null, bool consolidated = false)
+        where T : DomainObjectBase =>
+        ForecastJobResults.QueryAsync(PayrunJob.Forecast, forecast, (PayrunJobStatus?)jobStatus,
+            fetch, resultForecast, periodKey, consolidated).GetAwaiter().GetResult();
 
     /// <inheritdoc />
     public List<DateTime> GetConsolidatedPeriodStarts(DateTime periodMoment) =>
