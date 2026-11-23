@@ -11,6 +11,7 @@ namespace PayrollEngine.Backend.Controller;
 // ReSharper disable StringLiteralTypo
 [ApiControllerName("Report audits")]
 [Route("api/tenants/{tenantId}/regulations/{regulationId}/reports/{reportId}/audits")]
+[TenantAuthorize]
 // ReSharper restore StringLiteralTypo
 public class ReportAuditController : Api.Controller.ReportAuditController
 {

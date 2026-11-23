@@ -9,6 +9,7 @@ namespace PayrollEngine.Backend.Controller;
 /// <inheritdoc/>
 [ApiControllerName("Webhook messages")]
 [Route("api/tenants/{tenantId}/webhooks/{webhookId}/messages")]
+[TenantAuthorize]
 public class WebhookMessageController : Api.Controller.WebhookMessageController
 {
     /// <inheritdoc/>

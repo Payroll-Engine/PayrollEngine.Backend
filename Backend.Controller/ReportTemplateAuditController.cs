@@ -10,6 +10,7 @@ namespace PayrollEngine.Backend.Controller;
 /// <inheritdoc/>
 [ApiControllerName("Report template audits")]
 [Route("api/tenants/{tenantId}/regulations/{regulationId}/reports/{reportId}/templates/{templateId}/audits")]
+[TenantAuthorize]
 public class ReportTemplateAuditController : Api.Controller.ReportTemplateAuditController
 {
     /// <inheritdoc/>

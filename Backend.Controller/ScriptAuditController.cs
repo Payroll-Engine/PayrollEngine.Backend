@@ -10,6 +10,7 @@ namespace PayrollEngine.Backend.Controller;
 /// <inheritdoc/>
 [ApiControllerName("Script audits")]
 [Route("api/tenants/{tenantId}/regulations/{regulationId}/scripts/{scriptId}/audits")]
+[TenantAuthorize]
 public class ScriptAuditController : Api.Controller.ScriptAuditController
 {
     /// <inheritdoc/>
