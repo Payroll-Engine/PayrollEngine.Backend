@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using PayrollEngine.Domain.Model;
 using PayrollEngine.Domain.Model.Repository;
+using PayrollEngine.Persistence.DbQuery;
 using PayrollEngine.Persistence.DbSchema;
 using PayrollEngine.Serialization;
 
@@ -31,6 +32,24 @@ public class RegulationRepository() : ChildDomainRepository<Regulation>(Tables.R
         var items = (await QueryAsync<Regulation>(context, compileQuery)).ToList();
         await OnRetrieved(context, parentId, items);
         return items;
+    }
+
+    /// <inheritdoc />
+    /// The count covers the same regulations as <see cref="QueryAsync"/>: the own and the shared regulations
+    /// the tenant consumes, so the count of a paged query matches the list.
+    public override async Task<long> QueryCountAsync(IDbContext context, int parentId, Query query = null)
+    {
+        if (parentId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(parentId));
+        }
+
+        // build the count query with OData filters but WITHOUT the parent TenantId filter
+        var dbQuery = DbQueryFactory.NewQuery<Regulation>(context, TableName, query, QueryMode.ItemCount);
+        dbQuery.WhereRegulationVisibleTo(parentId);
+
+        var compileQuery = CompileQuery(dbQuery, context);
+        return await QuerySingleAsync<long>(context, compileQuery);
     }
 
     /// <inheritdoc />

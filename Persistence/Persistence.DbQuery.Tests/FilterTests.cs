@@ -44,6 +44,20 @@ public class FilterTests : QueryTestBase
         Assert.Contains(expectedValue, result.Bindings);
     }
 
+    [Theory]
+    [InlineData("Name eq 'Budget'", "Budget")]
+    [InlineData("Name eq 'Owner''s Budget'", "Owner's Budget")]
+    [InlineData("Name eq ''''", "'")]
+    [InlineData("Name eq 'a'' or Name eq ''b'", "a' or Name eq 'b")]
+    public void Doubled_Single_Quote_Is_Part_Of_The_String_Value(string filter, string expectedValue)
+    {
+        // a value with a doubled single quote stays one parameter: the quote does not end the literal
+        var result = Result(filter: filter);
+        Assert.Single(result.Bindings);
+        Assert.Equal(expectedValue, result.Bindings[0]);
+        Assert.DoesNotContain(" or ", result.Sql.ToLowerInvariant());
+    }
+
     // -------------------------------------------------------------------------
     // String functions — LIKE pattern is in Bindings, not in SQL text
     // -------------------------------------------------------------------------

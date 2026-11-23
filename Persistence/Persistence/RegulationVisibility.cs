@@ -13,7 +13,16 @@ public static class RegulationVisibility
     /// </summary>
     /// <remarks>A shared regulation of another tenant is visible only with a regulation share for the tenant.
     /// The share is matched by the regulation name, so one share covers all valid-from versions of the
-    /// provider regulation, as in the derived regulations of a payroll (GetDerivedRegulations).</remarks>
+    /// provider regulation, as in the derived regulations of a payroll (GetDerivedRegulations).
+    /// <para>Deliberately wider than the payroll layer resolution: GetDerivedRegulations (and the GetDerived*
+    /// procedures) take only shares with the isolation level Write (3) or higher as payroll layers, because a
+    /// share below Write is not a layer. A consumer with a Consolidation share still has to see the provider
+    /// regulation: the consolidation queries resolve the shares of the tenant from the Consolidation level on
+    /// (GetConsumerSharesAsync), and a tenant resolves a shared regulation by name. A minimum level in this
+    /// condition would hide the regulations of these shares. Visibility is a read permission; whether a
+    /// regulation acts as a payroll layer stays with the layer resolution.</para>
+    /// <para>The consumer division of a share is not part of the condition either: the derived regulations
+    /// ignore it too, and the tenant is the unit of authorization of the tenant routes.</para></remarks>
     /// <param name="query">The query, selecting from or joining the regulation table</param>
     /// <param name="tenantId">The tenant id</param>
     /// <returns>The restricted query</returns>

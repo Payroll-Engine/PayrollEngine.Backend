@@ -41,15 +41,15 @@ public class CaseFieldController : Api.Controller.CaseFieldController
     /// <param name="tenantId">The tenant id</param>
     /// <param name="regulationId">The regulation id</param>
     /// <param name="caseId">The case id</param>
-    /// <param name="caseFieldId">The case field id</param>
+    /// <param name="fieldId">The case field id</param>
     /// <returns>The regulation case</returns>
     [HttpGet("{fieldId}")]
     [OkResponse]
     [NotFoundResponse]
     [UnprocessableEntityResponse]
     [ApiOperationId("GetCaseField")]
-    public async Task<ActionResult<ApiObject.CaseField>> GetCaseFieldAsync(int tenantId, int regulationId, int caseId, int caseFieldId) =>
-        await GetAsync(caseId, caseFieldId);
+    public async Task<ActionResult<ApiObject.CaseField>> GetCaseFieldAsync(int tenantId, int regulationId, int caseId, int fieldId) =>
+        await GetAsync(caseId, fieldId);
 
     /// <summary>
     /// Add a new regulation case field

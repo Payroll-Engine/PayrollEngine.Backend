@@ -69,7 +69,7 @@ internal sealed class PayrunRetroProcessor
         // Legal vs. forecast: legal jobs have null/empty Forecast; forecast jobs match by name
         var forecastFilter = string.IsNullOrWhiteSpace(jobInvocation.Forecast)
             ? $" and ({nameof(PayrunJob.Forecast)} eq null or {nameof(PayrunJob.Forecast)} eq '')"
-            : $" and {nameof(PayrunJob.Forecast)} eq '{jobInvocation.Forecast}'";
+            : $" and {nameof(PayrunJob.Forecast)} eq '{EscapeLiteral(jobInvocation.Forecast)}'";
 
         var filter =
             $"{nameof(PayrunJob.PayrunId)} eq {Payrun.Id}" +
@@ -112,7 +112,7 @@ internal sealed class PayrunRetroProcessor
     {
         var forecastFilter = string.IsNullOrWhiteSpace(forecast)
             ? $" and ({nameof(PayrunJob.Forecast)} eq null or {nameof(PayrunJob.Forecast)} eq '')"
-            : $" and {nameof(PayrunJob.Forecast)} eq '{forecast}'";
+            : $" and {nameof(PayrunJob.Forecast)} eq '{EscapeLiteral(forecast)}'";
         var query = new Query
         {
             Filter = $"{nameof(PayrunJob.PayrunId)} eq {Payrun.Id}" +
@@ -132,6 +132,14 @@ internal sealed class PayrunRetroProcessor
         }
         return DateTime.SpecifyKind(originalJob.PayDate.Date, DateTimeKind.Utc);
     }
+
+    /// <summary>
+    /// Escapes a value for a quoted OData string literal: a single quote is doubled.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The escaped value.</returns>
+    private static string EscapeLiteral(string value) =>
+        value.Replace("'", "''");
 
     /// <summary>
     /// Resolves the effective retro date from case value retro dates and

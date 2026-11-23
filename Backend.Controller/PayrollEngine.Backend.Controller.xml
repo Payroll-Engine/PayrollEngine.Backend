@@ -259,7 +259,7 @@
             <param name="tenantId">The tenant id</param>
             <param name="regulationId">The regulation id</param>
             <param name="caseId">The case id</param>
-            <param name="caseFieldId">The case field id</param>
+            <param name="fieldId">The case field id</param>
             <returns>The regulation case</returns>
         </member>
         <member name="M:PayrollEngine.Backend.Controller.CaseFieldController.CreateCaseFieldAsync(System.Int32,System.Int32,PayrollEngine.Api.Model.CaseField)">

@@ -398,14 +398,14 @@ internal sealed class ActionParser
         if (trim)
         {
 #pragma warning disable IDE0056
-            while (builder[builder.Length - 1] == ' ')
+            while (builder.Length > 0 && builder[builder.Length - 1] == ' ')
 #pragma warning restore IDE0056
             {
                 builder.Remove(builder.Length - 1, 1);
             }
         }
 #pragma warning disable IDE0056
-        if (builder[builder.Length - 1] != c)
+        if (builder.Length == 0 || builder[builder.Length - 1] != c)
 #pragma warning restore IDE0056
         {
             builder.Append(c);
