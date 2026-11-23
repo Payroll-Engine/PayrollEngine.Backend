@@ -91,7 +91,7 @@ public class RegulationVisibilityTests
 
         Assert.Equal("SELECT COUNT(*) AS [count] FROM [Regulation] WHERE [Regulation].[Id] = @p0 AND " +
                      VisibilityCondition(SqlServer), result.Sql);
-        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.Where(x => x is int).Cast<int>());
+        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.OfType<int>());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class RegulationVisibilityTests
 
         Assert.Equal("SELECT COUNT(*) AS `count` FROM `Regulation` WHERE `Regulation`.`Id` = @p0 AND " +
                      VisibilityCondition(MySql), result.Sql);
-        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.Where(x => x is int).Cast<int>());
+        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.OfType<int>());
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class RegulationVisibilityTests
 
         Assert.Equal("SELECT COUNT(*) AS \"count\" FROM \"Regulation\" WHERE \"Regulation\".\"Id\" = @p0 AND " +
                      VisibilityCondition(PostgreSql), result.Sql);
-        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.Where(x => x is int).Cast<int>());
+        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.OfType<int>());
     }
 
     /// <summary>The visibility condition of the regulation query, with the parameters following the regulation id</summary>

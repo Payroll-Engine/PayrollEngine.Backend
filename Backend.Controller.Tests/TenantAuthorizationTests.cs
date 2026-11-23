@@ -75,7 +75,7 @@ public class TenantAuthorizationTests
             {
                 var keys = RouteKeys(route).Select(x => x.Key).ToList();
                 return keys
-                    .Where(key => checkedKeys.Contains(key))
+                    .Where(checkedKeys.Contains)
                     .Where(key => keys.IndexOf(TenantAuthorizationFilter.GetParentRouteKey(key)) is var parentIndex &&
                                   (parentIndex < 0 || parentIndex >= keys.IndexOf(key)))
                     .Select(key => $"{route} ({key})");

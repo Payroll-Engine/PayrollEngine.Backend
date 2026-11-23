@@ -498,8 +498,13 @@ public class TenantAuthorizationFilterTests
     private static ActionExecutingContext NewContext(string method, Dictionary<string, string> route,
         Dictionary<string, object> arguments = null, params object[] metadata)
     {
-        var httpContext = new DefaultHttpContext();
-        httpContext.Request.Method = method;
+        var httpContext = new DefaultHttpContext
+        {
+            Request =
+            {
+                Method = method
+            }
+        };
         var routeData = new RouteData();
         foreach (var (key, value) in route)
         {
@@ -535,7 +540,7 @@ public class TenantAuthorizationFilterTests
         var regulationService = ServiceFake.Create<IRegulationService>((name, args) => name switch
         {
             nameof(IRegulationService.GetParentIdAsync) =>
-                RegulationTenants.TryGetValue((int)args[1], out var tenantId) ? tenantId : (int?)null,
+                RegulationTenants.TryGetValue((int)args[1], out var tenantId) ? tenantId : null,
             nameof(IRegulationService.IsVisibleAsync) => IsVisible((int)args[1], (int)args[2]),
             _ => throw new System.NotSupportedException(name)
         }, serviceCalls);
