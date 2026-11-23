@@ -8916,6 +8916,16 @@
             Repository for payroll regulations
             </summary>
         </member>
+        <member name="M:PayrollEngine.Domain.Model.Repository.IRegulationRepository.IsVisibleAsync(PayrollEngine.Domain.Model.IDbContext,System.Int32,System.Int32)">
+            <summary>
+            Test if a regulation is visible to a tenant: a regulation of the tenant,
+            or a shared regulation with a regulation share for the tenant
+            </summary>
+            <param name="context">The database context</param>
+            <param name="tenantId">The tenant id</param>
+            <param name="regulationId">The regulation id</param>
+            <returns>True for a visible regulation</returns>
+        </member>
         <member name="T:PayrollEngine.Domain.Model.Repository.IRegulationShareRepository">
             <summary>
             Repository for regulation permissions

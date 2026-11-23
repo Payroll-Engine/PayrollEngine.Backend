@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using SqlKata.Compilers;
 using Xunit;
 using PayrollEngine.Persistence.DbQuery.Tests.Infrastructure;
@@ -14,8 +15,10 @@ namespace PayrollEngine.Persistence.DbQuery.Tests;
 public class RegulationVisibilityTests
 {
     private const int TenantId = 42;
+    private const int RegulationId = 7;
     private static readonly SqlServerCompiler SqlServer = new();
     private static readonly MySqlCompiler MySql = new();
+    private static readonly PostgresCompiler PostgreSql = new();
 
     private static SqlKata.Query RegulationQuery(string filter = null) =>
         DbQueryFactory.NewQuery<TestEntity>(null!, "Regulation", new DomainQuery { Filter = filter })
@@ -67,5 +70,55 @@ public class RegulationVisibilityTests
         Assert.Contains("`Regulation`.`TenantId` = @p0", sql);
         Assert.Contains("FROM `RegulationShare` AS `VisibleShare`", sql);
         Assert.Contains("`VisibleProvider`.`Name` = `Regulation`.`Name`", sql);
+    }
+
+    [Fact]
+    public void PostgreSql_uses_the_same_visibility()
+    {
+        var sql = PostgreSql.Compile(RegulationQuery()).Sql;
+
+        Assert.Contains("\"Regulation\".\"TenantId\" = @p0", sql);
+        Assert.Contains("OR (\"Regulation\".\"SharedRegulation\" = true AND EXISTS (", sql);
+        Assert.Contains("FROM \"RegulationShare\" AS \"VisibleShare\"", sql);
+        Assert.Contains("\"VisibleProvider\".\"Name\" = \"Regulation\".\"Name\"", sql);
+        Assert.Contains("\"VisibleShare\".\"ConsumerTenantId\" = @p1", sql);
+    }
+
+    [Fact]
+    public void A_single_regulation_is_counted_with_the_same_visibility()
+    {
+        var result = SqlServer.Compile(RegulationVisibility.NewVisibleRegulationCountQuery(TenantId, RegulationId));
+
+        Assert.Equal("SELECT COUNT(*) AS [count] FROM [Regulation] WHERE [Regulation].[Id] = @p0 AND " +
+                     VisibilityCondition(SqlServer), result.Sql);
+        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.Where(x => x is int).Cast<int>());
+    }
+
+    [Fact]
+    public void MySql_counts_a_single_regulation_with_the_same_visibility()
+    {
+        var result = MySql.Compile(RegulationVisibility.NewVisibleRegulationCountQuery(TenantId, RegulationId));
+
+        Assert.Equal("SELECT COUNT(*) AS `count` FROM `Regulation` WHERE `Regulation`.`Id` = @p0 AND " +
+                     VisibilityCondition(MySql), result.Sql);
+        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.Where(x => x is int).Cast<int>());
+    }
+
+    [Fact]
+    public void PostgreSql_counts_a_single_regulation_with_the_same_visibility()
+    {
+        var result = PostgreSql.Compile(RegulationVisibility.NewVisibleRegulationCountQuery(TenantId, RegulationId));
+
+        Assert.Equal("SELECT COUNT(*) AS \"count\" FROM \"Regulation\" WHERE \"Regulation\".\"Id\" = @p0 AND " +
+                     VisibilityCondition(PostgreSql), result.Sql);
+        Assert.Equal(new[] { RegulationId, TenantId, TenantId }, result.Bindings.Where(x => x is int).Cast<int>());
+    }
+
+    /// <summary>The visibility condition of the regulation query, with the parameters following the regulation id</summary>
+    private static string VisibilityCondition(Compiler compiler)
+    {
+        var sql = compiler.Compile(RegulationQuery()).Sql;
+        var condition = sql[(sql.IndexOf("WHERE ", System.StringComparison.Ordinal) + "WHERE ".Length)..];
+        return Regex.Replace(condition, @"@p(\d+)", x => $"@p{int.Parse(x.Groups[1].Value) + 1}");
     }
 }

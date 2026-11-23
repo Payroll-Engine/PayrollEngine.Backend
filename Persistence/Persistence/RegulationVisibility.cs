@@ -33,6 +33,17 @@ public static class RegulationVisibility
                         RegulationColumnName(RegulationColumn.Name))
                     .Where($"{ShareAlias}.ConsumerTenantId", tenantId))));
 
+    /// <summary>
+    /// Count query of a regulation visible to a tenant, see <see cref="WhereRegulationVisibleTo"/>
+    /// </summary>
+    /// <param name="tenantId">The tenant id</param>
+    /// <param name="regulationId">The regulation id</param>
+    /// <returns>The count query, counting one for a visible regulation</returns>
+    public static SqlKata.Query NewVisibleRegulationCountQuery(int tenantId, int regulationId) =>
+        DbQueryFactory.NewCountQuery(Tables.Regulation)
+            .Where(RegulationColumnName(ObjectColumn.Id), regulationId)
+            .WhereRegulationVisibleTo(tenantId);
+
     private static string RegulationColumnName(string columnName) =>
         $"{Tables.Regulation}.{columnName}";
 }

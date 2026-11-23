@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
@@ -30,6 +31,26 @@ public class RegulationRepository() : ChildDomainRepository<Regulation>(Tables.R
         var items = (await QueryAsync<Regulation>(context, compileQuery)).ToList();
         await OnRetrieved(context, parentId, items);
         return items;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> IsVisibleAsync(IDbContext context, int tenantId, int regulationId)
+    {
+        if (tenantId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tenantId));
+        }
+        if (regulationId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(regulationId));
+        }
+
+        var query = RegulationVisibility.NewVisibleRegulationCountQuery(tenantId, regulationId);
+        var compileQuery = CompileQuery(query, context);
+
+        // SELECT execution
+        var count = await context.ExecuteScalarAsync<int>(compileQuery);
+        return count > 0;
     }
 
     protected override void GetObjectCreateData(Regulation regulation, DbParameterCollection parameters)

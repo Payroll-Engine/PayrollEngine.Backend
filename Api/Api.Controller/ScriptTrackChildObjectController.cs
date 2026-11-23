@@ -35,8 +35,8 @@ public abstract class ScriptTrackChildObjectController<TParentService, TService,
             return InvalidParentRequest(parentId);
         }
 
-        // test item
-        if (!await ChildService.ExistsAsync(Runtime.DbContext, itemId))
+        // test item of the parent
+        if (!await ChildService.ExistsAsync(Runtime.DbContext, parentId, itemId))
         {
             return BadRequest($"Unknown script object with id {itemId}");
         }

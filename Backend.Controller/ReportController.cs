@@ -310,6 +310,12 @@ public class ReportController : Api.Controller.ReportController
         {
             return authResult;
         }
+        // report of the regulation
+        var reportResult = await ReportOfRegulationRequestAsync(regulationId, reportId);
+        if (reportResult != null)
+        {
+            return reportResult;
+        }
         return await SetAttributeAsync(reportId, attributeName, value);
     }
 
@@ -332,7 +338,28 @@ public class ReportController : Api.Controller.ReportController
         {
             return authResult;
         }
+        // report of the regulation
+        var reportResult = await ReportOfRegulationRequestAsync(regulationId, reportId);
+        if (reportResult != null)
+        {
+            return reportResult;
+        }
         return await DeleteAttributeAsync(reportId, attributeName);
+    }
+
+    private async Task<ActionResult> ReportOfRegulationRequestAsync(int regulationId, int reportId)
+    {
+        if (regulationId <= 0)
+        {
+            return InvalidParentRequest(regulationId);
+        }
+        if (reportId <= 0)
+        {
+            return UndefinedObjectIdRequest();
+        }
+        return await ChildService.ExistsAsync(Runtime.DbContext, regulationId, reportId)
+            ? null
+            : ObjectNotFoundRequest(reportId);
     }
 
     #endregion

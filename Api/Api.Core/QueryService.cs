@@ -7,10 +7,12 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using PayrollEngine.Api.Model;
+using PayrollEngine.Domain.Application.Service;
 using PayrollEngine.Domain.Scripting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using IDbContext = PayrollEngine.Domain.Model.IDbContext;
 using Task = System.Threading.Tasks.Task;
 
 namespace PayrollEngine.Api.Core;
@@ -53,6 +55,7 @@ public class QueryService(IServiceProvider serviceProvider) : IQueryService
         // method parameters
         var methodParameters = queryMethod.GetParameterValues(parameters);
         SetupMethodParameters(tenantId, methodParameters);
+        ValidateRegulationAsync(tenantId, methodParameters, controller).GetAwaiter().GetResult();
 
         // method execution
         var methodResult = (Task)queryMethod.MethodInfo.Invoke(controller, methodParameters.Values.ToArray());
@@ -86,6 +89,29 @@ public class QueryService(IServiceProvider serviceProvider) : IQueryService
         }
     }
 
+    /// <summary>
+    /// Ensure the regulation of a query is visible to the tenant, like on a regulation route:
+    /// the query invocation bypasses the tenant authorization filter
+    /// </summary>
+    private static async Task ValidateRegulationAsync(int tenantId, IDictionary<ParameterInfo, object> methodParameters,
+        ControllerBase controller)
+    {
+        var regulationParameter = methodParameters.Keys.FirstOrDefault(x => string.Equals(x.Name, "regulationId"));
+        if (regulationParameter == null)
+        {
+            return;
+        }
+
+        var services = controller.HttpContext.RequestServices;
+        var regulationId = methodParameters[regulationParameter] as int? ?? 0;
+        if (regulationId <= 0 ||
+            !await services.GetRequiredService<IRegulationService>().IsVisibleAsync(
+                services.GetRequiredService<IDbContext>(), tenantId, regulationId))
+        {
+            throw new QueryException($"Unknown regulation with id {regulationId} in tenant {tenantId}");
+        }
+    }
+
     public async Task<DataTable> ExecuteQueryAsync(int tenantId, string methodName, string culture,
         Dictionary<string, string> parameters, IApiControllerContext controllerContext)
     {
@@ -113,6 +139,7 @@ public class QueryService(IServiceProvider serviceProvider) : IQueryService
         // method parameters
         var methodParameters = queryMethod.GetParameterValues(parameters);
         SetupMethodParameters(tenantId, methodParameters);
+        await ValidateRegulationAsync(tenantId, methodParameters, controller);
 
         // method execution
         var methodResult = (Task)queryMethod.MethodInfo.Invoke(controller, methodParameters.Values.ToArray());
@@ -170,6 +197,7 @@ public class QueryService(IServiceProvider serviceProvider) : IQueryService
         // method parameters
         var methodParameters = queryMethod.GetParameterValues(queryName, reportParameters, requestParameters);
         SetupMethodParameters(tenantId, methodParameters);
+        await ValidateRegulationAsync(tenantId, methodParameters, controller);
 
         try
         {
