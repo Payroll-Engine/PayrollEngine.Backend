@@ -231,6 +231,8 @@ jobs:
       #     ISwaggerProvider is available in the DI container
       #   - PayrollServerConfiguration__XmlCommentFileNames__N: XML doc files required by
       #     Swashbuckle; must match the filenames produced by <DocumentationFile> in each csproj
+      #   - PayrollServerConfiguration__TenantIsolationLevel and __AuditTrail__*: show the
+      #     configuration-dependent controllers (regulation shares, audit trails)
       - name: Setup .NET (for swagger generation)
         uses: actions/setup-dotnet@v5
         with:
@@ -242,6 +244,12 @@ jobs:
           PayrollServerConfiguration__DbCommandTimeout: "00:02:00"
           PayrollServerConfiguration__EnableSwagger: "true"
           PAYROLL_SWAGGER_GENERATION: "true"
+          PayrollServerConfiguration__TenantIsolationLevel: "Consolidation"
+          PayrollServerConfiguration__AuditTrail__Script: "true"
+          PayrollServerConfiguration__AuditTrail__Lookup: "true"
+          PayrollServerConfiguration__AuditTrail__Input: "true"
+          PayrollServerConfiguration__AuditTrail__Payrun: "true"
+          PayrollServerConfiguration__AuditTrail__Report: "true"
           # XmlCommentFileNames not required: Backend skips XML comment loading
           # when PAYROLL_SWAGGER_GENERATION=true (guard in ApiStartupExtensions)
         run: |
