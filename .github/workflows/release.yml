@@ -250,8 +250,8 @@ jobs:
           PayrollServerConfiguration__AuditTrail__Input: "true"
           PayrollServerConfiguration__AuditTrail__Payrun: "true"
           PayrollServerConfiguration__AuditTrail__Report: "true"
-          # XmlCommentFileNames not required: Backend skips XML comment loading
-          # when PAYROLL_SWAGGER_GENERATION=true (guard in ApiStartupExtensions)
+          # XmlCommentFileNames not required: with PAYROLL_SWAGGER_GENERATION=true the Backend
+          # reads the XML comment files named in appsettings.json of the build output
         run: |
           # Add GitHub Packages source only when needed (dry-run or lib build)
           if [ "${{ steps.params.outputs.nuget_source }}" = "github" ]; then
@@ -263,7 +263,7 @@ jobs:
               --store-password-in-clear-text
           fi
 
-          dotnet tool install --global Swashbuckle.AspNetCore.Cli --version 10.2.3
+          dotnet tool install --global Swashbuckle.AspNetCore.Cli --version 10.3.1
 
           dotnet restore
           dotnet build --configuration Release --no-restore

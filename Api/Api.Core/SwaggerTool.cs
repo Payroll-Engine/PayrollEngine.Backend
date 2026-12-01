@@ -58,12 +58,20 @@ public static class SwaggerTool
     }
 
     /// <summary>
+    /// Folder of the build output (location of this assembly)
+    /// </summary>
+    public static string BuildOutputPath =>
+        Path.GetDirectoryName(typeof(SwaggerTool).Assembly.Location);
+
+    /// <summary>
     /// Combine multiple XML comment files into one.
     /// </summary>
     /// <param name="combinedXmlFileName"></param>
     /// <param name="xmlCommentFiles"></param>
+    /// <param name="targetPath">Folder of the XML comment files (default: application base directory)</param>
     /// <returns>The file name of the combined XML comments file</returns>
-    public static string CreateXmlCommentsFile(string combinedXmlFileName, IEnumerable<string> xmlCommentFiles)
+    public static string CreateXmlCommentsFile(string combinedXmlFileName, IEnumerable<string> xmlCommentFiles,
+        string targetPath = null)
     {
         if (string.IsNullOrWhiteSpace(combinedXmlFileName))
         {
@@ -75,7 +83,7 @@ public static class SwaggerTool
         }
 
         // target path
-        var targetPath = AppContext.BaseDirectory;
+        targetPath ??= AppContext.BaseDirectory;
         if (string.IsNullOrWhiteSpace(targetPath))
         {
             throw new ArgumentException(nameof(targetPath));

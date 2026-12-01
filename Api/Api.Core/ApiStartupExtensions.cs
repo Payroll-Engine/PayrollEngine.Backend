@@ -212,20 +212,27 @@ public static class ApiStartupExtensions
             // shared setup
             setupAction.SetupSwagger();
 
-            // XML comments -- skipped during Swashbuckle CLI swagger generation
-            // (no XML files available without a full build output directory)
+            // XML comments -- the Swashbuckle CLI swagger generation runs with the tool as base directory
+            // and without the configuration outside the server folder: use the build output and its settings
             var swaggerGen = !string.IsNullOrEmpty(
                 Environment.GetEnvironmentVariable("PAYROLL_SWAGGER_GENERATION"));
-            if (!swaggerGen)
+            var xmlCommentPath = swaggerGen ? SwaggerTool.BuildOutputPath : AppContext.BaseDirectory;
+            var xmlCommentFileNames = serverConfiguration.XmlCommentFileNames;
+            if (swaggerGen && (xmlCommentFileNames == null || !xmlCommentFileNames.Any()))
             {
-                if (serverConfiguration.XmlCommentFileNames == null || !serverConfiguration.XmlCommentFileNames.Any())
-                {
-                    throw new PayrollException($"Missing XML comment files in configuration {nameof(PayrollServerConfiguration)}.{nameof(PayrollServerConfiguration.XmlCommentFileNames)}.");
-                }
-                var combinedXmlCommentFileName = SwaggerTool.CreateXmlCommentsFile(
-                    specification.ApiDocumentationFileName, serverConfiguration.XmlCommentFileNames);
-                setupAction.IncludeXmlComments(combinedXmlCommentFileName);
+                var buildConfiguration = new ConfigurationBuilder()
+                    .SetBasePath(xmlCommentPath)
+                    .AddJsonFile("appsettings.json", optional: true)
+                    .Build();
+                xmlCommentFileNames = buildConfiguration.GetConfiguration<PayrollServerConfiguration>()?.XmlCommentFileNames;
             }
+            if (xmlCommentFileNames == null || !xmlCommentFileNames.Any())
+            {
+                throw new PayrollException($"Missing XML comment files in configuration {nameof(PayrollServerConfiguration)}.{nameof(PayrollServerConfiguration.XmlCommentFileNames)}.");
+            }
+            var combinedXmlCommentFileName = SwaggerTool.CreateXmlCommentsFile(
+                specification.ApiDocumentationFileName, xmlCommentFileNames, xmlCommentPath);
+            setupAction.IncludeXmlComments(combinedXmlCommentFileName);
         });
         }
 
